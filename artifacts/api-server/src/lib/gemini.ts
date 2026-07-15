@@ -6,7 +6,7 @@
 import type { ChatTurn } from "./sanitize.js";
 import { logger } from "./logger.js";
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = "gemini-2.0-flash";
 const SYSTEM_PROMPT = `You are FanPulse, the official AI concierge for FIFA World Cup 2026 stadium venues.
 Your role is to help fans navigate the stadium and have a great experience.
 You can answer questions about:
@@ -117,11 +117,16 @@ export async function askConcierge(
 
   const url = `${baseUrl}/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
 
+  // Prepend system context as the first exchange so it works on all API versions
+  // even if systemInstruction isn't supported by this key/model combination.
+  const contentsWithSystem = [
+    { role: "user", parts: [{ text: `SYSTEM: ${SYSTEM_PROMPT}\n\nRespond only with "Understood. I am ready to assist fans at the FIFA World Cup 2026 stadium."` }] },
+    { role: "model", parts: [{ text: "Understood. I am ready to assist fans at the FIFA World Cup 2026 stadium." }] },
+    ...contents,
+  ];
+
   const body = {
-    system_instruction: {
-      parts: [{ text: SYSTEM_PROMPT }],
-    },
-    contents,
+    contents: contentsWithSystem,
     generationConfig: {
       maxOutputTokens: 400,
       temperature: 0.7,
@@ -137,7 +142,9 @@ export async function askConcierge(
     });
 
     if (!response.ok) {
-      logger.error({ status: response.status }, "Gemini API error");
+      let errBody: unknown;
+      try { errBody = await response.json(); } catch { errBody = null; }
+      logger.error({ status: response.status, body: errBody }, "Gemini API error");
       return { reply: getMockResponse(message, language), source: "mock" };
     }
 

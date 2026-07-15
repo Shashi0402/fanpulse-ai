@@ -8,6 +8,10 @@ import { logger } from "./lib/logger.js";
 
 const app: Express = express();
 
+// Trust the Replit reverse proxy so rate-limiter reads the real client IP
+// from X-Forwarded-For rather than the proxy's internal IP.
+app.set("trust proxy", 1);
+
 // Security headers via helmet (CSP, X-Frame-Options, X-Content-Type-Options, etc.)
 app.use(
   helmet({
