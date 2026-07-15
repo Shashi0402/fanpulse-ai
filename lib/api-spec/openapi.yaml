@@ -3,13 +3,19 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: FanPulse AI — FIFA World Cup 2026 stadium concierge API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: chat
+    description: AI concierge chat
+  - name: crowd
+    description: Gate crowd status
+  - name: alerts
+    description: Staff alert summaries
 paths:
   /healthz:
     get:
@@ -24,6 +30,74 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /chat:
+    post:
+      operationId: sendChatMessage
+      tags: [chat]
+      summary: Send a message to the AI concierge
+      description: >
+        Sends a user message and returns an AI-generated reply in the
+        requested language. Falls back to rule-based answers when no
+        Gemini API key is configured.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatMessageInput"
+      responses:
+        "200":
+          description: AI reply
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatReply"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /crowd:
+    get:
+      operationId: getCrowdStatus
+      tags: [crowd]
+      summary: Get live gate crowd status
+      description: Returns simulated real-time crowd occupancy for all stadium gates.
+      responses:
+        "200":
+          description: Gate crowd status list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GateStatus"
+
+  /alerts:
+    get:
+      operationId: getStaffAlerts
+      tags: [alerts]
+      summary: Get AI-generated staff alert summary
+      description: >
+        Returns short radio-style action alerts derived from current gate
+        occupancy data, suitable for volunteer radio broadcasts.
+      responses:
+        "200":
+          description: Staff alert summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffAlertSummary"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +108,98 @@ components:
       required:
         - status
 
+    ChatMessageInput:
+      type: object
+      required: [message, language]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: The fan's question or message
+        language:
+          type: string
+          description: BCP-47 language code (e.g. en, es, pt, fr, ar, hi, te, zh)
+        history:
+          type: array
+          description: Previous messages for context (last 6 max)
+          items:
+            $ref: "#/components/schemas/ChatTurn"
+
+    ChatTurn:
+      type: object
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+
+    ChatReply:
+      type: object
+      required: [reply, language, source]
+      properties:
+        reply:
+          type: string
+          description: The concierge reply in the requested language
+        language:
+          type: string
+        source:
+          type: string
+          enum: [gemini, mock]
+          description: Indicates whether the reply came from Gemini or the rule-based fallback
+
+    GateStatus:
+      type: object
+      required: [gateId, gateName, occupancyPct, status, lastUpdated]
+      properties:
+        gateId:
+          type: string
+        gateName:
+          type: string
+        occupancyPct:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Percentage of gate capacity currently in use
+        status:
+          type: string
+          enum: [normal, busy, critical]
+        lastUpdated:
+          type: string
+          format: date-time
+
+    StaffAlertSummary:
+      type: object
+      required: [alerts, generatedAt]
+      properties:
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/StaffAlert"
+        generatedAt:
+          type: string
+          format: date-time
+
+    StaffAlert:
+      type: object
+      required: [gateId, gateName, level, message]
+      properties:
+        gateId:
+          type: string
+        gateName:
+          type: string
+        level:
+          type: string
+          enum: [info, warning, critical]
+        message:
+          type: string
+          description: Short radio-style action alert
+
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
